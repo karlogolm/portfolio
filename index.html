@@ -84,3 +84,130 @@
       <button id="next" type="button">Weiter →</button>
     </div>
   </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.js"></script>
+  <script>
+    (() => {
+      const TOTAL_PAGES = 29; // Auf deine tatsächliche Seitenzahl anpassen
+      const pad = (n) => String(n).padStart(2, "0");
+      const srcFor = (p) => `./page-${pad(p)}.jpg`;
+
+      const bookEl = document.getElementById("book");
+      const counterEl = document.getElementById("counter");
+      const stageEl = document.getElementById("stage");
+      const errEl = document.getElementById("err");
+
+      const showErr = (msg) => {
+        errEl.textContent = msg;
+      };
+
+      window.addEventListener("error", (e) => {
+        showErr(`Skriptfehler: ${e.message || "unbekannt"}`);
+      });
+
+      if (!window.St || !window.St.PageFlip) {
+        showErr("StPageFlip wurde nicht geladen (CDN oder Werbeblocker prüfen).");
+        return;
+      }
+
+      const pageEls = [];
+      const imgEls = [];
+      const loaded = new Array(TOTAL_PAGES + 1).fill(false);
+      const missing = [];
+
+      for (let p = 1; p <= TOTAL_PAGES; p++) {
+        const div = document.createElement("div");
+        div.className = "page";
+        div.dataset.density = (p === 1 || p === TOTAL_PAGES) ? "hard" : "soft";
+        const img = document.createElement("img");
+        img.alt = `Seite ${p}`;
+        img.decoding = "async";
+        img.addEventListener("error", () => {
+          missing.push(`page-${pad(p)}.jpg`);
+          showErr(`Fehlende/fehlerhafte Dateien: ${missing.slice(0, 5).join(", ")}`);
+        }, { once: true });
+        div.appendChild(img);
+        bookEl.appendChild(div);
+        pageEls.push(div);
+        imgEls.push(img);
+      }
+
+      function loadPage(p) {
+        if (p < 1 || p > TOTAL_PAGES || loaded[p]) return;
+        loaded[p] = true;
+        imgEls[p - 1].src = srcFor(p);
+      }
+
+      let pageFlip = null;
+      let started = false;
+
+      const initBook = () => {
+        if (started) return;
+        started = true;
+
+        try {
+          const firstImg = imgEls[0];
+          const natW = firstImg.naturalWidth || 1414;
+          const natH = firstImg.naturalHeight || 2000;
+          const ratio = natH / natW;
+
+          const isMobile = window.innerWidth < 768;
+          const availW = Math.max(320, stageEl.clientWidth - 24);
+          const availH = Math.max(320, stageEl.clientHeight - 24);
+          const maxSingleW = isMobile ? availW : availW / 2;
+          const pageWidth = Math.max(200, Math.floor(Math.min(maxSingleW, availH / ratio)));
+          const pageHeight = Math.round(pageWidth * ratio);
+
+          pageFlip = new St.PageFlip(bookEl, {
+            width: pageWidth,
+            height: pageHeight,
+            size: "fixed",
+            showCover: true,
+            usePortrait: isMobile,
+            autoCenter: true,
+            flippingTime: 500,
+            maxShadowOpacity: 0.25
+          });
+
+          pageFlip.loadFromHTML(pageEls);
+
+          const preloadAround = () => {
+            const current = pageFlip.getCurrentPageIndex() + 1;
+            counterEl.textContent = `${current} / ${TOTAL_PAGES}`;
+            for (let k = current - 2; k <= current + 3; k++) {
+              loadPage(k);
+            }
+          };
+
+          preloadAround();
+          pageFlip.on("flip", preloadAround);
+
+          let nextP = 2;
+          const timer = setInterval(() => {
+            while (nextP <= TOTAL_PAGES && loaded[nextP]) nextP++;
+            if (nextP > TOTAL_PAGES) return clearInterval(timer);
+            loadPage(nextP);
+            nextP++;
+          }, 150);
+
+          document.getElementById("prev").onclick = () => pageFlip.flipPrev();
+          document.getElementById("next").onclick = () => pageFlip.flipNext();
+        } catch (err) {
+          showErr(`Flipbook-Start fehlgeschlagen: ${err.message}`);
+        }
+      };
+
+      loadPage(1);
+      const firstImg = imgEls[0];
+      if (firstImg.complete && firstImg.naturalWidth) {
+        initBook();
+      } else {
+        firstImg.addEventListener("load", initBook, { once: true });
+        setTimeout(() => {
+          if (!started) initBook();
+        }, 2000);
+      }
+    })();
+  </script>
+</body>
+</html>
