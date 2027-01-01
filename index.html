@@ -33,13 +33,10 @@
       justify-content: center;
       min-height: 0;
     }
-    #book {
-      transform: translateZ(0);
-    }
     .page {
       background: #fff;
       overflow: hidden;
-      box-shadow: 0 12px 32px rgba(0,0,0,.45);
+      box-shadow: 0 8px 24px rgba(0,0,0,.4);
     }
     .page img {
       width: 100%;
@@ -65,11 +62,9 @@
       cursor: pointer;
     }
     button:hover { background: #333; }
-    #status { position: fixed; top: 10px; left: 14px; font-size: 12px; color: #aaa; pointer-events: none; }
   </style>
 </head>
 <body>
-  <div id="status">Lade Seite 1…</div>
   <div class="app">
     <div id="stage"><div id="book"></div></div>
     <div class="bar">
@@ -79,102 +74,41 @@
     </div>
   </div>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.js"></script>
   <script>
-    (async () => {
-      const pdfUrl = "./portfolio.pdf";
-      const statusEl = document.getElementById("status");
+    (() => {
+      const TOTAL_PAGES = 29; // An deine genaue Seitenzahl anpassen
+      const pad = (n) => String(n).padStart(2, "0");
+      const srcFor = (p) => `./page-${pad(p)}.jpg`;
+
+      const bookEl = document.getElementById("book");
       const counterEl = document.getElementById("counter");
       const stageEl = document.getElementById("stage");
-      const bookEl = document.getElementById("book");
-
-      pdfjsLib.GlobalWorkerOptions.workerSrc =
-        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-
-      const pdf = await pdfjsLib.getDocument(pdfUrl).promise;
-      const total = pdf.numPages;
-
-      const firstPage = await pdf.getPage(1);
-      const baseVp = firstPage.getViewport({ scale: 1 });
-      const ratio = baseVp.height / baseVp.width;
-
-      const isMobile = window.innerWidth < 768;
-      const availW = stageEl.clientWidth - 24;
-      const availH = stageEl.clientHeight - 12;
-
-      // Auf Desktop Platz für 2 Seiten nebeneinander einplanen, auf Handy 1 Seite
-      const maxSingleW = isMobile ? availW : availW / 2;
-      const pageWidth = Math.max(200, Math.floor(Math.min(maxSingleW, availH / ratio)));
-      const pageHeight = Math.round(pageWidth * ratio);
 
       const pageEls = [];
       const imgEls = [];
-      const rendered = new Array(total + 1).fill(false);
+      const loaded = new Array(TOTAL_PAGES + 1).fill(false);
 
-      for (let p = 1; p <= total; p++) {
+      for (let p = 1; p <= TOTAL_PAGES; p++) {
         const div = document.createElement("div");
         div.className = "page";
-        div.dataset.density = (p === 1 || p === total) ? "hard" : "soft";
+        div.dataset.density = (p === 1 || p === TOTAL_PAGES) ? "hard" : "soft";
         const img = document.createElement("img");
         img.alt = `Seite ${p}`;
+        img.decoding = "async";
         div.appendChild(img);
         bookEl.appendChild(div);
         pageEls.push(div);
         imgEls.push(img);
       }
 
-      async function renderPage(p) {
-        if (p < 1 || p > total || rendered[p]) return;
-        rendered[p] = true;
-        const page = await pdf.getPage(p);
-        const targetScale = Math.min(1.8, Math.max(1.0, (pageWidth * 1.25) / baseVp.width));
-        const vp = page.getViewport({ scale: targetScale });
-        const canvas = document.createElement("canvas");
-        canvas.width = vp.width;
-        canvas.height = vp.height;
-        await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
-        imgEls[p - 1].src = canvas.toDataURL("image/jpeg", 0.82);
+      function loadPage(p) {
+        if (p < 1 || p > TOTAL_PAGES || loaded[p]) return;
+        loaded[p] = true;
+        imgEls[p - 1].src = srcFor(p);
       }
 
-      await renderPage(1);
-      statusEl.textContent = "";
+      loadPage(1);
 
-      const pageFlip = new St.PageFlip(bookEl, {
-        width: pageWidth,
-        height: pageHeight,
-        size: "fixed",
-        showCover: true,
-        usePortrait: isMobile,
-        autoCenter: true,
-        maxShadowOpacity: 0.3
-      });
-
-      pageFlip.loadFromHTML(pageEls);
-
-      const syncNeighbors = async () => {
-        const current = pageFlip.getCurrentPageIndex() + 1;
-        counterEl.textContent = `${current} / ${total}`;
-        await renderPage(current);
-        renderPage(current + 1);
-        renderPage(current - 1);
-      };
-
-      await syncNeighbors();
-      pageFlip.on("flip", syncNeighbors);
-
-      (async () => {
-        for (let p = 2; p <= total; p++) {
-          await renderPage(p);
-          await new Promise(r => setTimeout(r, 40));
-        }
-      })();
-
-      document.getElementById("prev").onclick = () => pageFlip.flipPrev();
-      document.getElementById("next").onclick = () => pageFlip.flipNext();
-    })().catch(err => {
-      document.getElementById("status").textContent = "Fehler: " + err.message;
-    });
-  </script>
-</body>
-</html>
+      const firstImg = imgEls[0];
+      const init
