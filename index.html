@@ -99,12 +99,14 @@
       const baseVp = firstPage.getViewport({ scale: 1 });
       const ratio = baseVp.height / baseVp.width;
 
-      // Möglichst bündig ins Fenster einpassen (Einzelansicht = kein Links-Springen)
-      const availW = stageEl.clientWidth - 16;
-      const availH = stageEl.clientHeight - 8;
-      let pageWidth = Math.min(availW, availH / ratio);
-      let pageHeight = Math.round(pageWidth * ratio);
-      pageWidth = Math.round(pageWidth);
+      const isMobile = window.innerWidth < 768;
+      const availW = stageEl.clientWidth - 24;
+      const availH = stageEl.clientHeight - 12;
+
+      // Auf Desktop Platz für 2 Seiten nebeneinander einplanen, auf Handy 1 Seite
+      const maxSingleW = isMobile ? availW : availW / 2;
+      const pageWidth = Math.max(200, Math.floor(Math.min(maxSingleW, availH / ratio)));
+      const pageHeight = Math.round(pageWidth * ratio);
 
       const pageEls = [];
       const imgEls = [];
@@ -113,6 +115,7 @@
       for (let p = 1; p <= total; p++) {
         const div = document.createElement("div");
         div.className = "page";
+        div.dataset.density = (p === 1 || p === total) ? "hard" : "soft";
         const img = document.createElement("img");
         img.alt = `Seite ${p}`;
         div.appendChild(img);
@@ -125,16 +128,15 @@
         if (p < 1 || p > total || rendered[p]) return;
         rendered[p] = true;
         const page = await pdf.getPage(p);
-        const targetScale = Math.min(2.0, Math.max(1.1, (pageWidth * 1.35) / baseVp.width));
+        const targetScale = Math.min(1.8, Math.max(1.0, (pageWidth * 1.25) / baseVp.width));
         const vp = page.getViewport({ scale: targetScale });
         const canvas = document.createElement("canvas");
         canvas.width = vp.width;
         canvas.height = vp.height;
         await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
-        imgEls[p - 1].src = canvas.toDataURL("image/jpeg", 0.84);
+        imgEls[p - 1].src = canvas.toDataURL("image/jpeg", 0.82);
       }
 
-      // Sofort Seite 1 + 2 rendern, damit die Seite schnell sichtbar wird
       await renderPage(1);
       statusEl.textContent = "";
 
@@ -142,9 +144,10 @@
         width: pageWidth,
         height: pageHeight,
         size: "fixed",
-        showCover: false,
-        usePortrait: true,
-        maxShadowOpacity: 0.25
+        showCover: true,
+        usePortrait: isMobile,
+        autoCenter: true,
+        maxShadowOpacity: 0.3
       });
 
       pageFlip.loadFromHTML(pageEls);
@@ -160,7 +163,6 @@
       await syncNeighbors();
       pageFlip.on("flip", syncNeighbors);
 
-      // Restliche Seiten im Hintergrund nachladen
       (async () => {
         for (let p = 2; p <= total; p++) {
           await renderPage(p);
